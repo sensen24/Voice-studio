@@ -661,10 +661,19 @@ let puncak = null, raf = 0;
 function ukur(){ const r = wadah.getBoundingClientRect(), p = devicePixelRatio || 1; cv.width = Math.max(1, r.width*p|0); cv.height = Math.max(1, r.height*p|0); }
 async function pasangAudio(h){
   const url = urlHasil(h);
-  const buf = await fetch(url).then(r => { if (!r.ok) throw new Error("Hasil tidak bisa diambil"); return r.arrayBuffer(); });
-  audio.src = URL.createObjectURL(new Blob([buf], {type:"audio/wav"}));
   const a = $("tUnduh"); a.href = url; a.setAttribute("aria-disabled", "false");
   $("tPutar").disabled = false; $("kosong").style.display = "none"; $("judulPutar").textContent = h.judul;
+  let buf = null;
+  for (let i = 0; i < 4 && !buf; i++) {                // sinyal HP kadang putus sebentar: coba ulang
+    try { const r = await fetch(url, {cache:"no-store"}); if (r.ok) buf = await r.arrayBuffer(); } catch(e) {}
+    if (!buf) await new Promise(r => setTimeout(r, 1500));
+  }
+  if (!buf) {                                          // tetap bisa diputar & diunduh langsung dari server
+    audio.src = url; puncak = null; loop();
+    $("kosong").style.display = "grid"; $("kosong").textContent = "Gelombang tidak bisa ditampilkan — tekan ▶ untuk putar atau WAV untuk unduh";
+    return;
+  }
+  audio.src = URL.createObjectURL(new Blob([buf], {type:"audio/wav"}));
   try {
     const AC = window.AudioContext || window.webkitAudioContext, ac = new AC();
     const data = (await ac.decodeAudioData(buf.slice(0))).getChannelData(0); ac.close && ac.close();
