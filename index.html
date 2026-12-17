@@ -107,6 +107,18 @@ input[type=range]{width:100%;accent-color:var(--ungu);margin:0}
 .btn-lembut{height:44px;padding:0 16px;background:var(--ungu-muda);color:var(--ungu);font-size:14.5px}
 .btn-lembut[aria-disabled=true]{opacity:.45;pointer-events:none}
 
+/* ---------- cek ekspresi */
+.cek{display:none;margin-top:12px;border:1px solid var(--garis);border-radius:var(--r);padding:6px 12px;max-height:300px;overflow:auto;background:#FBFAFF}
+.cek.tampil{display:block}
+.cek-baris{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--garis);font-size:14px}
+.cek-baris:last-child{border-bottom:0}
+.cek-baris b{flex:none;min-width:96px;font-size:12.5px;padding:2px 8px;border-radius:999px;background:var(--ungu-muda);color:var(--ungu);text-align:center}
+.cek-baris b.tanpa{background:var(--kuning-muda);color:#7A5208}
+.chip.otomatis{border-color:#C9C0F5}
+.saklar{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--garis);border-radius:var(--r);padding:12px 14px;cursor:pointer;background:#FBFAFF}
+.saklar input{width:22px;height:22px;accent-color:var(--ungu);flex:none;margin:1px 0 0}
+.saklar b{display:block;font-size:14.5px}
+.saklar span{font-size:12.5px;color:var(--redup)}
 /* ---------- progress */
 .proses{display:none;margin-top:14px;border:1px solid var(--garis);border-radius:var(--r);padding:12px 14px;background:#FBFAFF}
 .proses.tampil{display:block}
@@ -216,6 +228,9 @@ canvas{width:100%;height:100%;display:block}
           <button class="tag" data-tag="[surprise-ah]">😲 kaget "ah!"</button><button class="tag" data-tag="[surprise-wa]">🤩 "wah!"</button>
           <button class="tag" data-tag="[question-ah]">🤔 "ha?"</button><button class="tag" data-tag="[dissatisfaction-hnn]">😒 "hmm"</button>
         </div>
+        <p class="ket">Paksa emosi kalimat tertentu dengan menulis <b>(sedih)</b>, <b>(marah)</b>, <b>(takut)</b>… di depannya. Tawa "wkwk/haha" otomatis jadi suara tertawa.</p>
+        <button class="btn btn-kedua" id="tCek" type="button" style="margin-top:10px">🔍 Cek ekspresi naskah</button>
+        <div class="cek" id="cek" aria-live="polite"></div>
 
         <div class="pemutar">
           <div class="gel" id="gelWadah" tabindex="0" role="slider" aria-label="Posisi audio" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
@@ -250,6 +265,10 @@ canvas{width:100%;height:100%;display:block}
           <label class="label" for="jeda">Jeda antar kalimat <span class="nilai" id="nJeda">0.30 dtk</span></label>
           <input type="range" id="jeda" min="0.1" max="0.8" step="0.05" value="0.3">
           <div class="geser"><span>Rapat</span><span>Lega</span></div>
+        </div>
+        <div class="baris">
+          <label class="saklar"><input type="checkbox" id="nada" checked>
+            <div><b>🎚️ Nada &amp; dinamika profesional</b><span>Nada naik-turun, keras-pelan, dan jeda menyesuaikan emosi &amp; tanda baca naskah (?, !, …, ganti paragraf).</span></div></label>
         </div>
         <div class="baris">
           <span class="label">Kualitas</span>
@@ -304,7 +323,7 @@ canvas{width:100%;height:100%;display:block}
         <div class="baris">
           <label class="label" for="bTeks">Kalimat yang diucapkan</label>
           <input type="text" id="bTeks" placeholder="Heh! Bayar kos dulu sebelum tanggal sepuluh!">
-          <p class="ket">Disarankan diisi supaya hasil clone lebih mirip.</p>
+          <p class="ket"><b>Harus sama persis</b> dengan yang diucapkan di rekaman. Kalau tidak yakin, kosongkan saja — kalimat yang salah membuat suara ngaco.</p>
         </div>
         <button class="btn btn-utama" id="tSimpan">Simpan contoh</button>
         <div class="pesan" id="pesanBank" role="status" aria-live="polite"></div>
@@ -349,8 +368,8 @@ canvas{width:100%;height:100%;display:block}
 "use strict";
 const $ = id => document.getElementById(id);
 const ls = {get:k=>{try{return localStorage.getItem(k)}catch(e){return null}}, set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
-const LABEL = {biasa:"🎙️ Biasa",ceria:"😄 Ceria",sedih:"😢 Sedih",marah:"😠 Marah",takut:"😨 Takut",berbisik:"🤫 Berbisik",seram:"👻 Seram",semangat:"🔥 Semangat",puitis:"🌙 Puitis",lucu:"🤪 Lucu"};
-let EMOSI = Object.keys(LABEL), bank = {}, sandi = ls.get("ssg_sandi") || "", emosi = ls.get("ssg_emosi") || "biasa",
+const LABEL = {otomatis:"✨ Otomatis",biasa:"🎙️ Biasa",ceria:"😄 Ceria",sedih:"😢 Sedih",marah:"😠 Marah",takut:"😨 Takut",berbisik:"🤫 Berbisik",seram:"👻 Seram",semangat:"🔥 Semangat",puitis:"🌙 Puitis",lucu:"🤪 Lucu"};
+let EMOSI = Object.keys(LABEL).filter(e => e !== "otomatis"), bank = {}, sandi = ls.get("ssg_sandi") || "", emosi = ls.get("ssg_emosi2") || "otomatis",
     kualitas = ls.get("ssg_kualitas") || "cepat", statusModel = null, mulaiMuat = Date.now();
 const fmt = d => { if (!isFinite(d) || d < 0) d = 0; return `${Math.floor(d/60)}:${String(Math.floor(d%60)).padStart(2,"0")}`; };
 
@@ -422,15 +441,22 @@ async function cekStatus(){
 EMOSI.forEach(e => $("bEmosi").add(new Option(LABEL[e] || e, e)));
 function gambarEmosi(){
   const ada = bank[$("tokoh").value] || [], g = $("emosi"); g.innerHTML = "";
-  EMOSI.forEach(e => {
+  ["otomatis", ...EMOSI].forEach(e => {
     const c = document.createElement("button");
-    c.type = "button"; c.className = "chip" + (ada.includes(e) ? " ada" : ""); c.textContent = LABEL[e] || e;
+    c.type = "button"; c.className = "chip" + (ada.includes(e) ? " ada" : "") + (e === "otomatis" ? " otomatis" : ""); c.textContent = LABEL[e] || e;
     c.setAttribute("aria-pressed", String(e === emosi));
-    c.onclick = () => { emosi = e; ls.set("ssg_emosi", e); gambarEmosi(); };
+    c.onclick = () => { emosi = e; ls.set("ssg_emosi2", e); gambarEmosi(); };
     g.appendChild(c);
   });
   const info = $("infoTokoh");
   if (!$("tokoh").value) { info.textContent = "Belum ada karakter. Buka menu Bank Suara untuk merekam suara pertama."; return; }
+  if (emosi === "otomatis") {
+    const blm = EMOSI.filter(e => !ada.includes(e));
+    info.textContent = "✨ Emosi dibaca otomatis per kalimat dari naskah." + (blm.length
+      ? ` Emosi yang belum punya contoh (${blm.slice(0,4).join(", ")}${blm.length > 4 ? ", …" : ""}) memakai contoh "${ada.includes("biasa") ? "biasa" : ada[0]}" dengan tempo menyesuaikan — rekam contohnya agar lebih ekspresif.`
+      : " Semua emosi sudah punya contoh suara 👍");
+    return;
+  }
   info.textContent = ada.includes(emosi) ? `✓ Memakai contoh suara "${emosi}".`
     : `Contoh "${emosi}" belum ada — dipakai contoh "${ada.includes("biasa") ? "biasa" : ada[0]}" dengan tempo menyesuaikan. Rekam contoh "${emosi}" agar lebih ekspresif.`;
 }
@@ -459,6 +485,32 @@ document.querySelectorAll(".tag").forEach(b => b.onclick = () => {
 });
 $("tTempel").onclick = async () => { try { const t = await navigator.clipboard.readText(); if (t) { teks.value += (teks.value ? "\n" : "") + t; hitung(); ls.set("ssg_teks", teks.value); toast("Teks ditempel"); } } catch(e) { toast("Tekan lama di kotak teks lalu pilih Tempel"); } };
 $("tHapus").onclick = () => { if (teks.value && confirm("Kosongkan narasi?")) { teks.value = ""; hitung(); ls.set("ssg_teks", ""); } };
+
+$("nada").checked = ls.get("ssg_nada") !== "0";
+$("nada").onchange = () => ls.set("ssg_nada", $("nada").checked ? "1" : "0");
+
+// ---------- cek ekspresi naskah
+$("tCek").onclick = async () => {
+  const box = $("cek");
+  if (!teks.value.trim()) { toast("Tulis narasinya dulu"); return; }
+  box.classList.add("tampil"); box.textContent = "Membaca naskah…";
+  try {
+    const j = await api("/api/deteksi", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({teks: teks.value, emosi})});
+    const ada = bank[$("tokoh").value] || [];
+    box.innerHTML = "";
+    j.bagian.forEach(b => {
+      const r = document.createElement("div"); r.className = "cek-baris";
+      const e = document.createElement("b"); e.textContent = LABEL[b.emosi] || b.emosi;
+      if (!ada.includes(b.emosi)) { e.className = "tanpa"; e.title = "Belum ada contoh suara emosi ini"; }
+      const t = document.createElement("span"); t.textContent = b.teks;
+      r.append(e, t); box.appendChild(r);
+    });
+    if (j.bagian.some(b => !ada.includes(b.emosi))) {
+      const k = document.createElement("p"); k.className = "ket"; k.textContent = "Label kuning = belum ada contoh suara untuk emosi itu. Rekam di Bank Suara supaya ekspresinya pas.";
+      box.appendChild(k);
+    }
+  } catch(e) { box.textContent = "Gagal: " + e.message; }
+};
 
 // ---------- bank suara
 async function muatBank(){
@@ -598,7 +650,7 @@ $("tLewati").onclick = async () => {
 let ulangKirim = false;
 async function kirim(nama){
   const {id} = await api("/api/buat", {method:"POST", headers:{"Content-Type":"application/json"},
-    body: JSON.stringify({nama, emosi, teks: teks.value, tempo: +tempo.value, jeda: +jeda.value, kualitas})});
+    body: JSON.stringify({nama, emosi, teks: teks.value, tempo: +tempo.value, jeda: +jeda.value, kualitas, nada: $("nada").checked})});
   return id;
 }
 $("tBuat").onclick = async () => {
@@ -637,7 +689,7 @@ $("tBuat").onclick = async () => {
       if (t.status === "proses") {
         bar.classList.remove("tunggu"); $("tLewati").hidden = true;
         const p = t.total ? t.selesai / t.total : 0;
-        $("prosesJudul").textContent = `Kalimat ${Math.min(t.selesai+1, t.total)} dari ${t.total}`;
+        $("prosesJudul").textContent = `Kalimat ${Math.min(t.selesai+1, t.total)} dari ${t.total}` + (t.sekarang ? ` · ${LABEL[t.sekarang] || t.sekarang}` : "");
         ket.textContent = t.detik_per_bagian ? `±${t.detik_per_bagian} dtk per kalimat · sisa ±${fmt(t.detik_per_bagian*(t.total-t.selesai))}` : "Membuat kalimat pertama… (paling lama, mesin sedang “pemanasan”)";
         isi.style.width = Math.max(4, p*100) + "%";
       }
@@ -646,7 +698,7 @@ $("tBuat").onclick = async () => {
       if (t.status === "selesai") {
         bar.classList.remove("tunggu"); isi.style.width = "100%"; $("prosesJudul").textContent = "Selesai"; ket.textContent = "";
         await pasangAudio({id: tugasId, judul: `${judul} - ${nama}`});
-        pesan(`✅ Selesai — ${fmt(t.durasi)} audio, diproses ${fmt(t.proses)}` + (t.dipakai && t.dipakai !== emosi ? ` · memakai contoh "${t.dipakai}"` : ""));
+        pesan(`✅ Selesai — ${fmt(t.durasi)} audio, diproses ${fmt(t.proses)}` + (t.emosi_naskah ? " · " + Object.entries(t.emosi_naskah).map(([e, n]) => `${(LABEL[e] || e).split(" ")[0]}×${n}`).join(" ") : ""));
         toast("Suara siap diputar");
         break;
       }

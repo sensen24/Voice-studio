@@ -4,3 +4,4 @@ python-multipart==0.0.20
 soundfile==0.12.1
 numpy<2.3
 omnivoice
+librosa

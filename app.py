@@ -93,7 +93,7 @@ def daftar_bank():
 def ke_wav(src, dst, maks=12.0):
     """Ubah rekaman apa pun (webm/m4a/mp3/wav) jadi WAV mono 24 kHz, maksimal 12 detik."""
     r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", src, "-ac", "1", "-ar", str(SR), "-t", str(maks),
-                        "-af", "loudnorm=I=-18:TP=-2", dst], capture_output=True, text=True)
+                        "-af", "silenceremove=start_periods=1:start_threshold=-45dB,loudnorm=I=-18:TP=-2", dst], capture_output=True, text=True)
     if r.returncode != 0:
         raise HTTPException(400, "File suara tidak bisa dibaca: " + r.stderr[-200:])
     return sf.info(dst).duration
@@ -170,24 +170,141 @@ def _kunci_acak(benih):
         pass
 
 
+# ------------------------------------------------------------------ baca ekspresi otomatis dari naskah
+KATA_EMOSI = {
+    "marah": ["kurang ajar", "sialan", "brengsek", "keterlaluan", "beraninya", "awas kau", "awas kamu", "pergi kau",
+              "diam kau", "dasar", "bodoh", "kesal", "marah", "geram", "bentak", "minggir", "jangan macam",
+              "berhenti!", "keluar!", "heh!", "hei!", "woi"],
+    "takut": ["takut", "tolong", "gemetar", "merinding", "lari", "siapa itu", "apa itu", "jangan mendekat",
+              "ampun", "jangan ganggu", "aku mohon", "panik", "jantung berdebar", "keringat dingin"],
+    "seram": ["hantu", "pocong", "kuntilanak", "genderuwo", "tuyul", "wewe", "setan", "arwah", "kuburan", "makam",
+              "tengah malam", "gelap gulita", "sunyi", "darah", "mayat", "jeritan", "bayangan hitam", "misteri",
+              "menyeramkan", "angker", "mencekam", "tiba-tiba lampu"],
+    "sedih": ["sedih", "menangis", "nangis", "air mata", "meninggal", "wafat", "tiada", "rindu", "kangen",
+              "kehilangan", "sendirian", "kesepian", "hancur", "kecewa", "maafkan", "selamat tinggal", "pilu",
+              "duka", "terisak", "patah hati"],
+    "ceria": ["senang", "bahagia", "gembira", "hore", "horee", "yey", "yeay", "asyik", "asik", "seru", "terima kasih",
+              "makasih", "selamat ulang tahun", "senyum", "riang", "wah keren", "cantik sekali", "enak sekali"],
+    "lucu": ["wkwk", "haha", "hihi", "hehe", "ngakak", "kocak", "konyol", "lucu", "lawak", "becanda", "bercanda",
+             "kok bisa", "astaga naga", "lho kok"],
+    "semangat": ["ayo", "semangat", "pasti bisa", "kita bisa", "berjuang", "maju", "jangan menyerah", "hebat",
+                 "luar biasa", "gas", "mari kita", "siap", "juara", "menang"],
+    "berbisik": ["berbisik", "bisik", "sst", "ssst", "pelan-pelan", "diam-diam", "jangan berisik", "pelankan suara",
+                 "jangan keras"],
+    "puitis": ["senja", "rembulan", "purnama", "bintang", "embun", "pelangi", "jiwa", "kalbu", "hening",
+               "semilir", "angin malam", "fajar", "cakrawala", "dalam diam"],
+}
+POLA_PENANDA = re.compile(r"[\(\[]\s*(" + "|".join(EMOSI) + r")\s*[\)\]]", re.I)
+
+
+def tebak_emosi(kal):
+    k = " " + kal.lower() + " "
+    skor = {e: sum(k.count(w) for w in ws) for e, ws in KATA_EMOSI.items()}
+    seru = kal.count("!")
+    if seru and (skor["marah"] or skor["semangat"]):
+        skor["marah" if skor["marah"] >= skor["semangat"] else "semangat"] += seru
+    if "?!" in kal or "!?" in kal:
+        skor["takut"] += 1
+    if kal.strip().endswith("...") or kal.strip().endswith("…"):
+        skor["sedih"] += 0.5
+        skor["seram"] += 0.5
+    e, n = max(skor.items(), key=lambda x: x[1])
+    return e if n >= 1 else "biasa"
+
+
+def rapikan_tag(t):
+    t = re.sub(r"\b(?:wk){2,}\w*|\b(?:ha){2,}\w*|\b(?:hi){2,}\w*|\b(?:he){2,}\w*", " [laughter] ", t, flags=re.I)
+    t = re.sub(r"\bhu+f+t+\b", " [sigh] ", t, flags=re.I)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def rencana(teks, pilihan, rinci=False):
+    """Pecah naskah per kalimat + tentukan emosi tiap kalimat.
+    Penanda manual (sedih) / [marah] berlaku sampai penanda berikutnya atau ganti baris.
+    Tiap kalimat dibuat terpisah supaya intonasi naik-turunnya utuh (tanya naik, seru tegas, titik turun)."""
+    hasil = []
+    for baris in teks.replace("\r", "").split("\n"):
+        if not baris.strip():
+            continue
+        manual, isi_baris = None, []
+        potongan = POLA_PENANDA.split(baris)               # [teks, emosi, teks, emosi, teks...]
+        for i, isi in enumerate(potongan):
+            if i % 2 == 1:
+                manual = isi.lower()
+                continue
+            for kal in re.findall(r"[^.!?…]+[.!?…]*[\"']?", isi):
+                kal = kal.strip()
+                if not re.search(r"\w", kal):
+                    continue
+                e = manual or (tebak_emosi(kal) if pilihan == "otomatis" else pilihan)
+                kal = rapikan_tag(kal)
+                if isi_baris and isi_baris[-1][1] == e and len(isi_baris[-1][0]) < 14:   # "Halo." disambung ke berikutnya
+                    isi_baris[-1][0] += " " + kal
+                else:
+                    isi_baris.append([kal, e])
+        for j, (kal, e) in enumerate(isi_baris):
+            pecahan = pecah(kal)
+            for k, b in enumerate(pecahan):
+                ujung = j == len(isi_baris) - 1 and k == len(pecahan) - 1
+                hasil.append((b, e, ujung))
+    return hasil if rinci else [(b, e) for b, e, _ in hasil]
+
+
+# ------------------------------------------------------------------ nada & dinamika (naik-turun, keras-pelan, jeda)
+NADA_EMOSI = {     # (geser nada semitone, kekerasan suara, pengali tempo, pengali jeda)
+    "biasa": (0.0, 0.90, 1.00, 1.0), "ceria": (0.6, 0.95, 1.04, 0.85), "sedih": (-0.6, 0.78, 0.92, 1.4),
+    "marah": (-0.3, 1.00, 1.04, 0.75), "takut": (0.5, 0.85, 1.07, 0.8), "berbisik": (0.0, 0.55, 0.95, 1.2),
+    "seram": (-0.8, 0.75, 0.90, 1.5), "semangat": (0.4, 1.00, 1.06, 0.75), "puitis": (-0.3, 0.80, 0.88, 1.5),
+    "lucu": (0.8, 0.95, 1.05, 0.8),
+}
+
+
+def _geser_nada(a, semi):
+    if abs(semi) < 0.05:
+        return a
+    try:
+        import librosa
+        return librosa.effects.pitch_shift(a, sr=SR, n_steps=semi).astype(np.float32)
+    except Exception:  # noqa: BLE001  (librosa tidak ada -> lewati, suara tetap jadi)
+        return a
+
+
+def _jeda_setelah(teks_b, emosi_b, ujung, dasar):
+    t = teks_b.rstrip("\"' ")
+    f = 1.8 if t.endswith(("…", "...")) else 1.15 if t.endswith(("?", "!")) else 1.0
+    d = dasar * f * NADA_EMOSI.get(emosi_b, NADA_EMOSI["biasa"])[3]
+    return d + (0.35 if ujung else 0.0)                     # ganti paragraf = napas lebih panjang
+
+
 def _kerjakan(tid):
     t = TUGAS[tid]
     model = MODEL["obj"]
     try:
-        ref, ref_teks, dipakai = _contoh(t["nama"], t["emosi"])
-        tempo = float(t["tempo"]) * (TEMPO_EMOSI.get(t["emosi"], 1.0) if dipakai != t["emosi"] else 1.0)
-        prompt = _prompt(model, ref, ref_teks, (aman(t["nama"]), dipakai))
-        bagian = pecah(t["teks"])
-        t.update(status="proses", total=len(bagian), selesai=0, dipakai=dipakai)
-        hening = np.zeros(int(SR * float(t["jeda"])), dtype=np.float32)
-        potong, mulai = [], time.time()
-        # benih tetap per tokoh+emosi -> warna suara tokoh selalu sama di setiap video
-        benih = zlib.crc32(f"{aman(t['nama']).lower()}|{dipakai}".encode()) & 0x7FFFFFFF
-        for b in bagian:
+        bagian = rencana(t["teks"], t["emosi"], rinci=True)
+        if not bagian:
+            raise RuntimeError("Naskah kosong")
+        hitung = {}
+        for _, e, _u in bagian:
+            hitung[e] = hitung.get(e, 0) + 1
+        t.update(status="proses", total=len(bagian), selesai=0, emosi_naskah=hitung)
+        potong, mulai, dipakai_semua = [], time.time(), set()
+        nada = t.get("nada", True)
+        for teks_b, emosi_b, ujung in bagian:
             if t.get("status") == "batal":
                 return
-            _kunci_acak(benih)
-            arg = dict(text=b, speed=tempo, num_step=int(t["langkah"]))
+            ref, ref_teks, dipakai = _contoh(t["nama"], emosi_b)
+            dipakai_semua.add(dipakai)
+            n_geser, n_keras, n_tempo, _ = NADA_EMOSI.get(emosi_b, NADA_EMOSI["biasa"])
+            if dipakai != emosi_b:                           # tidak ada contoh emosi ini -> tiru lewat tempo
+                faktor = TEMPO_EMOSI.get(emosi_b, n_tempo)
+            else:                                            # sudah ada contoh -> cukup sentuhan halus
+                faktor = 1 + (n_tempo - 1) * 0.5
+            tempo = float(t["tempo"]) * (faktor if nada or dipakai != emosi_b else 1.0)
+            prompt = _prompt(model, ref, ref_teks, (aman(t["nama"]), dipakai))
+            t["sekarang"] = emosi_b
+            # benih tetap per tokoh+emosi -> warna suara tokoh selalu sama di setiap video
+            _kunci_acak(zlib.crc32(f"{aman(t['nama']).lower()}|{dipakai}".encode()) & 0x7FFFFFFF)
+            arg = dict(text=teks_b, speed=tempo, num_step=int(t["langkah"]))
             if prompt is not None:
                 arg["voice_clone_prompt"] = prompt
             else:
@@ -195,17 +312,22 @@ def _kerjakan(tid):
                 if ref_teks:
                     arg["ref_text"] = ref_teks
             a = np.asarray(model.generate(**arg)[0], dtype=np.float32)
+            if nada:
+                a = _geser_nada(a, n_geser if dipakai != emosi_b else n_geser * 0.5)
+                a = a / (float(np.max(np.abs(a))) or 1.0) * n_keras      # keras-pelan sesuai emosi
             f = min(len(a) // 2, int(SR * 0.008))            # fade kecil supaya tidak ada bunyi klik
             if f:
                 a[:f] *= np.linspace(0, 1, f)
                 a[-f:] *= np.linspace(1, 0, f)
-            potong += [a, hening]
+            jeda = _jeda_setelah(teks_b, emosi_b, ujung, float(t["jeda"])) if nada else float(t["jeda"])
+            potong += [a, np.zeros(int(SR * jeda), dtype=np.float32)]
             t["selesai"] += 1
             t["detik_per_bagian"] = round((time.time() - mulai) / t["selesai"], 1)
         audio = np.concatenate(potong[:-1])
         audio = audio / (float(np.max(np.abs(audio))) or 1.0) * 0.95
         sf.write(os.path.join(HASIL, f"{tid}.wav"), audio, SR, subtype="PCM_16")
-        t.update(status="selesai", durasi=round(len(audio) / SR, 1), proses=round(time.time() - mulai))
+        t.update(status="selesai", durasi=round(len(audio) / SR, 1), proses=round(time.time() - mulai),
+                 dipakai=", ".join(sorted(dipakai_semua)))
     except Exception as e:  # noqa: BLE001
         t.update(status="gagal", galat=f"{e}")
         print("Gagal membuat suara:", e, flush=True)
@@ -341,11 +463,12 @@ def dengar_contoh(nama: str, emosi: str, sandi: str = ""):
 
 class Permintaan(BaseModel):
     nama: str
-    emosi: str = "biasa"
+    emosi: str = "otomatis"
     teks: str
     tempo: float = 1.0
     jeda: float = 0.3
     kualitas: str = "cepat"
+    nada: bool = True
 
 
 @app.post("/api/buat")
@@ -358,7 +481,7 @@ def buat(p: Permintaan, x_sandi: str = Header(default="")):
     tid = uuid.uuid4().hex[:12]
     TUGAS[tid] = {"status": "antri", "nama": p.nama, "emosi": p.emosi, "teks": p.teks,
                   "tempo": min(1.4, max(0.6, p.tempo)), "jeda": min(1.0, max(0.0, p.jeda)),
-                  "langkah": 32 if p.kualitas == "terbaik" else 16, "dibuat": time.time()}
+                  "langkah": 32 if p.kualitas == "terbaik" else 16, "nada": p.nada, "dibuat": time.time()}
     ANTRIAN.put(tid)
     return {"id": tid, "posisi": ANTRIAN.qsize()}
 
@@ -448,3 +571,14 @@ async def pulihkan(berkas: UploadFile = File(...), x_sandi: str = Header(default
         jumlah += ext == ".wav"
     _cache_prompt.clear()
     return {"ok": True, "jumlah": jumlah, "bank": daftar_bank()}
+
+
+class Naskah(BaseModel):
+    teks: str
+    emosi: str = "otomatis"
+
+
+@app.post("/api/deteksi")
+def deteksi(n: Naskah, x_sandi: str = Header(default="")):
+    cek_sandi(x_sandi)
+    return {"bagian": [{"teks": b, "emosi": e} for b, e in rencana(n.teks, n.emosi)]}
