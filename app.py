@@ -25,9 +25,9 @@ from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from pydantic import BaseModel
 
 DATA = os.environ.get("DATA_DIR", "/data")
-BANK = os.path.join(DATA, "bank")
+BANK = os.environ.get("BANK_DIR") or os.path.join(DATA, "bank")
 HASIL = os.path.join(DATA, "hasil")
-os.environ.setdefault("HF_HOME", os.path.join(DATA, "hf"))       # model diunduh sekali, disimpan di Volume
+os.environ.setdefault("HF_HOME", os.path.join(DATA, "hf"))  # di Colab di-set ke disk lokal       # model diunduh sekali, disimpan di Volume
 for d in (BANK, HASIL):
     os.makedirs(d, exist_ok=True)
 
@@ -47,8 +47,11 @@ def _muat_model():
     try:
         import torch
         from omnivoice import OmniVoice
-        torch.set_num_threads(max(1, os.cpu_count() or 1))
-        MODEL["obj"] = OmniVoice.from_pretrained("k2-fsa/OmniVoice", device_map="cpu", dtype=torch.float32)
+        if torch.cuda.is_available():                                  # Colab / server dengan GPU
+            MODEL["obj"] = OmniVoice.from_pretrained("k2-fsa/OmniVoice", device_map="cuda:0", dtype=torch.float16)
+        else:                                                          # Railway (CPU)
+            torch.set_num_threads(max(1, os.cpu_count() or 1))
+            MODEL["obj"] = OmniVoice.from_pretrained("k2-fsa/OmniVoice", device_map="cpu", dtype=torch.float32)
         MODEL["status"] = "siap"
         print("Model OmniVoice siap", flush=True)
     except Exception as e:  # noqa: BLE001
@@ -281,7 +284,7 @@ def status(x_sandi: str = Header(default="")):
               "detik_per_bagian": a.get("detik_per_bagian")} if a else None
     return {"sedang": sedang, "cpu": os.cpu_count(), "model": MODEL["status"], "galat": MODEL["galat"], "butuh_sandi": bool(SANDI),
             "sandi_ok": (not SANDI) or x_sandi == SANDI, "emosi": EMOSI, "antrian": ANTRIAN.qsize(),
-            "permanen": os.path.ismount(DATA) or os.environ.get("RAILWAY_VOLUME_MOUNT_PATH") == DATA}
+            "permanen": os.path.ismount(DATA) or os.environ.get("SIMPAN_PERMANEN") == "1" or os.environ.get("RAILWAY_VOLUME_MOUNT_PATH") == DATA}
 
 
 @app.get("/api/bank")
