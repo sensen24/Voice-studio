@@ -661,7 +661,7 @@ let puncak = null, raf = 0;
 function ukur(){ const r = wadah.getBoundingClientRect(), p = devicePixelRatio || 1; cv.width = Math.max(1, r.width*p|0); cv.height = Math.max(1, r.height*p|0); }
 async function pasangAudio(h){
   const url = urlHasil(h);
-  const a = $("tUnduh"); a.href = url; a.setAttribute("aria-disabled", "false");
+  const a = $("tUnduh"); a.href = url + "&unduh=1"; a.setAttribute("aria-disabled", "false");
   $("tPutar").disabled = false; $("kosong").style.display = "none"; $("judulPutar").textContent = h.judul;
   let buf = null;
   for (let i = 0; i < 4 && !buf; i++) {                // sinyal HP kadang putus sebentar: coba ulang

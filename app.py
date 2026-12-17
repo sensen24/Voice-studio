@@ -397,12 +397,14 @@ def batal_semua(x_sandi: str = Header(default="")):
 
 
 @app.get("/api/hasil/{tid}.wav")
-def hasil(tid: str, sandi: str = "", nama: str = "suara"):
+def hasil(tid: str, sandi: str = "", nama: str = "suara", unduh: int = 0):
     cek_sandi(sandi)
     p = os.path.join(HASIL, re.sub(r"[^a-f0-9]", "", tid) + ".wav")
     if not os.path.exists(p):
         raise HTTPException(404, "File tidak ada (lebih dari 24 jam dihapus)")
-    return FileResponse(p, media_type="audio/wav", filename=(aman(nama) or "suara") + ".wav")
+    if unduh:
+        return FileResponse(p, media_type="audio/wav", filename=(aman(nama) or "suara") + ".wav")
+    return FileResponse(p, media_type="audio/wav", headers={"Cache-Control": "no-store"})
 
 
 # ------------------------------------------------------------------ cadangan bank suara
