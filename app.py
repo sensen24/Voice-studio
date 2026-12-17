@@ -216,8 +216,17 @@ threading.Thread(target=_pekerja, daemon=True).start()
 # ------------------------------------------------------------------ API
 @app.get("/", response_class=HTMLResponse)
 def halaman():
-    with open(os.path.join(os.path.dirname(__file__), "static", "index.html"), encoding="utf-8") as f:
-        return f.read()
+    dasar = os.path.dirname(os.path.abspath(__file__))
+    for p in (os.path.join(dasar, "static", "index.html"), os.path.join(dasar, "index.html"),
+              os.path.join(os.getcwd(), "static", "index.html"), os.path.join(os.getcwd(), "index.html")):
+        if os.path.isfile(p):
+            with open(p, encoding="utf-8") as f:
+                return f.read()
+    isi = ", ".join(sorted(os.listdir(dasar)))
+    return HTMLResponse(
+        "<h2>File index.html tidak ditemukan</h2><p>Upload index.html ke repo GitHub "
+        "(boleh di folder <b>static/</b> atau langsung di luar). File yang ada sekarang: "
+        f"{isi}</p>", status_code=500)
 
 
 @app.get("/api/status")
