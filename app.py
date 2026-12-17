@@ -181,6 +181,8 @@ def _kerjakan(tid):
         # benih tetap per tokoh+emosi -> warna suara tokoh selalu sama di setiap video
         benih = zlib.crc32(f"{aman(t['nama']).lower()}|{dipakai}".encode()) & 0x7FFFFFFF
         for b in bagian:
+            if t.get("status") == "batal":
+                return
             _kunci_acak(benih)
             arg = dict(text=b, speed=tempo, num_step=int(t["langkah"]))
             if prompt is not None:
@@ -196,6 +198,7 @@ def _kerjakan(tid):
                 a[-f:] *= np.linspace(1, 0, f)
             potong += [a, hening]
             t["selesai"] += 1
+            t["detik_per_bagian"] = round((time.time() - mulai) / t["selesai"], 1)
         audio = np.concatenate(potong[:-1])
         audio = audio / (float(np.max(np.abs(audio))) or 1.0) * 0.95
         sf.write(os.path.join(HASIL, f"{tid}.wav"), audio, SR, subtype="PCM_16")
@@ -205,16 +208,39 @@ def _kerjakan(tid):
         print("Gagal membuat suara:", e, flush=True)
 
 
+AKTIF = {"tid": None}
+
+
 def _pekerja():
     while True:
         tid = ANTRIAN.get()
-        while MODEL["status"] == "memuat":
-            time.sleep(2)
-        if MODEL["status"] != "siap":
-            TUGAS[tid].update(status="gagal", galat="Model gagal dimuat: " + MODEL["galat"])
-        else:
-            _kerjakan(tid)
-        _bersihkan()
+        try:
+            t = TUGAS.get(tid)
+            if not t or t.get("status") == "batal":
+                continue
+            while MODEL["status"] == "memuat":
+                time.sleep(2)
+            if MODEL["status"] != "siap":
+                t.update(status="gagal", galat="Model gagal dimuat: " + MODEL["galat"])
+            else:
+                AKTIF["tid"] = tid
+                _kerjakan(tid)
+        except Exception as e:  # noqa: BLE001  (pekerja tidak boleh mati)
+            print("Pekerja error:", e, flush=True)
+        finally:
+            AKTIF["tid"] = None
+            try:
+                _bersihkan()
+            except Exception as e:  # noqa: BLE001
+                print("Bersihkan error:", e, flush=True)
+
+
+def _pastikan_pekerja():
+    global PEKERJA
+    if not PEKERJA.is_alive():
+        print("Pekerja mati, dihidupkan ulang", flush=True)
+        PEKERJA = threading.Thread(target=_pekerja, daemon=True)
+        PEKERJA.start()
 
 
 def _bersihkan():
@@ -227,7 +253,8 @@ def _bersihkan():
             TUGAS.pop(n[:-4], None)
 
 
-threading.Thread(target=_pekerja, daemon=True).start()
+PEKERJA = threading.Thread(target=_pekerja, daemon=True)
+PEKERJA.start()
 
 
 # ------------------------------------------------------------------ API
@@ -248,7 +275,11 @@ def halaman():
 
 @app.get("/api/status")
 def status(x_sandi: str = Header(default="")):
-    return {"model": MODEL["status"], "galat": MODEL["galat"], "butuh_sandi": bool(SANDI),
+    _pastikan_pekerja()
+    a = TUGAS.get(AKTIF["tid"] or "", {})
+    sedang = {"selesai": a.get("selesai", 0), "total": a.get("total", 0),
+              "detik_per_bagian": a.get("detik_per_bagian")} if a else None
+    return {"sedang": sedang, "cpu": os.cpu_count(), "model": MODEL["status"], "galat": MODEL["galat"], "butuh_sandi": bool(SANDI),
             "sandi_ok": (not SANDI) or x_sandi == SANDI, "emosi": EMOSI, "antrian": ANTRIAN.qsize(),
             "permanen": os.path.ismount(DATA) or os.environ.get("RAILWAY_VOLUME_MOUNT_PATH") == DATA}
 
@@ -335,7 +366,31 @@ def tugas(tid: str, x_sandi: str = Header(default="")):
     t = TUGAS.get(tid)
     if not t:
         raise HTTPException(404, "Tugas tidak ditemukan (mungkin server baru restart)")
-    return {k: v for k, v in t.items() if k not in ("teks",)}
+    hasil = {k: v for k, v in t.items() if k not in ("teks",)}
+    if t["status"] == "antri":
+        antre = [x for x in list(ANTRIAN.queue) if TUGAS.get(x, {}).get("status") == "antri"]
+        hasil["posisi"] = antre.index(tid) + 1 if tid in antre else 1
+    return hasil
+
+
+@app.post("/api/batal/{tid}")
+def batal(tid: str, x_sandi: str = Header(default="")):
+    cek_sandi(x_sandi)
+    t = TUGAS.get(tid)
+    if t and t["status"] in ("antri", "proses"):
+        t["status"] = "batal"
+    return {"ok": True}
+
+
+@app.post("/api/batal-semua")
+def batal_semua(x_sandi: str = Header(default="")):
+    cek_sandi(x_sandi)
+    n = 0
+    for t in TUGAS.values():
+        if t["status"] in ("antri", "proses"):
+            t["status"] = "batal"
+            n += 1
+    return {"ok": True, "dibatalkan": n}
 
 
 @app.get("/api/hasil/{tid}.wav")

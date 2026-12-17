@@ -262,6 +262,11 @@ canvas{width:100%;height:100%;display:block}
         <div class="proses" id="proses">
           <div class="proses-atas"><span id="prosesJudul">Menyiapkan…</span><span id="prosesWaktu">0:00</span></div>
           <div class="bar" id="bar"><i id="barIsi"></i></div>
+          <div class="pesan" id="prosesKet" style="margin-top:8px;color:var(--redup)"></div>
+          <div class="alat" style="margin-top:6px">
+            <button class="btn-teks" id="tLewati" type="button" hidden style="color:var(--ungu)">⏭️ Batalkan antrian lama &amp; kerjakan ini</button>
+            <button class="btn-teks" id="tBatal" type="button" style="color:var(--merah)">✕ Batalkan</button>
+          </div>
         </div>
         <div class="pesan" id="pesan" role="status" aria-live="polite"></div>
       </div>
@@ -580,47 +585,74 @@ $("berkasPulih").onchange = async e => {
 // ---------- buat suara
 const pesan = (t, g) => { $("pesan").textContent = t; $("pesan").className = "pesan" + (g ? " galat" : ""); };
 let tJam = 0;
+let tugasId = null, dibatalkan = false;
+$("tBatal").onclick = async () => {
+  dibatalkan = true;
+  if (tugasId) { try { await api(`/api/batal/${tugasId}`, {method:"POST"}); } catch(e) {} }
+  toast("Dibatalkan");
+};
+$("tLewati").onclick = async () => {
+  if (!confirm("Batalkan semua suara lama yang masih antri / sedang dibuat, lalu kerjakan narasi ini?")) return;
+  try { const j = await api("/api/batal-semua", {method:"POST"}); toast(`${j.dibatalkan} antrian lama dibatalkan`); ulangKirim = true; } catch(e) { toast("Gagal: " + e.message); }
+};
+let ulangKirim = false;
+async function kirim(nama){
+  const {id} = await api("/api/buat", {method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({nama, emosi, teks: teks.value, tempo: +tempo.value, jeda: +jeda.value, kualitas})});
+  return id;
+}
 $("tBuat").onclick = async () => {
   const nama = $("tokoh").value;
   if (!nama) { pesan("Belum ada karakter suara. Buka Bank Suara untuk merekam dulu.", true); return; }
   if (!teks.value.trim()) { pesan("Tulis narasinya dulu.", true); teks.focus(); return; }
-  const tb = $("tBuat"), pr = $("proses"), bar = $("bar"), isi = $("barIsi"), mulai = Date.now();
-  tb.disabled = true; tb.textContent = "Sedang membuat…"; pr.classList.add("tampil"); bar.classList.add("tunggu"); isi.style.width = "0"; pesan("");
-  $("prosesJudul").textContent = "Mengirim ke server…";
+  const tb = $("tBuat"), pr = $("proses"), bar = $("bar"), isi = $("barIsi"), ket = $("prosesKet"), mulai = Date.now();
+  dibatalkan = false; ulangKirim = false;
+  tb.disabled = true; tb.textContent = "Sedang membuat…"; pr.classList.add("tampil"); bar.classList.add("tunggu"); isi.style.width = "0"; pesan(""); ket.textContent = "";
+  $("prosesJudul").textContent = "Mengirim ke server…"; $("tLewati").hidden = true;
   clearInterval(tJam); tJam = setInterval(() => $("prosesWaktu").textContent = fmt((Date.now()-mulai)/1000), 1000);
   const judul = (teks.value.replace(/\[[^\]]*\]/g, " ").trim().split(/\s+/).slice(0, 5).join(" ")).replace(/[^\p{L}\p{N} _-]/gu, "").trim() || "Suara";
   try {
-    const {id} = await api("/api/buat", {method:"POST", headers:{"Content-Type":"application/json"},
-      body: JSON.stringify({nama, emosi, teks: teks.value, tempo: +tempo.value, jeda: +jeda.value, kualitas})});
+    tugasId = await kirim(nama);
     let gagalBeruntun = 0;
     while (true) {
       await new Promise(r => setTimeout(r, 2000));
+      if (dibatalkan) throw new Error("Dibatalkan.");
+      if (ulangKirim) { ulangKirim = false; tugasId = await kirim(nama); continue; }
       let t;
-      try { t = await api(`/api/tugas/${id}`); gagalBeruntun = 0; }
+      try { t = await api(`/api/tugas/${tugasId}`); gagalBeruntun = 0; }
       catch(e) { if (e.kode === 404) throw new Error("Server sempat restart, tugas hilang. Tekan Buat Suara lagi."); if (++gagalBeruntun > 15) throw e; continue; }
       if (t.status === "antri") {
         bar.classList.add("tunggu");
-        $("prosesJudul").textContent = statusModel === "siap" ? "Menunggu giliran…" : "Menunggu mesin suara siap…";
-        if (statusModel !== "siap") cekStatus();
+        const s = await cekStatus();
+        if (s && s.model !== "siap") { $("prosesJudul").textContent = "Menunggu mesin suara siap…"; ket.textContent = ""; $("tLewati").hidden = true; }
+        else {
+          $("prosesJudul").textContent = `Antrian ke-${t.posisi || 1}`;
+          const sd = s && s.sedang;
+          ket.textContent = sd && sd.total
+            ? `Mesin sedang menyelesaikan suara lain: bagian ${sd.selesai} dari ${sd.total}` + (sd.detik_per_bagian ? ` (±${sd.detik_per_bagian} dtk per kalimat).` : ".")
+            : "Mesin sedang menyelesaikan suara sebelumnya.";
+          $("tLewati").hidden = false;
+        }
       }
       if (t.status === "proses") {
-        bar.classList.remove("tunggu");
-        const p = t.total ? t.selesai / t.total : 0, lalu = (Date.now()-mulai)/1000;
-        $("prosesJudul").textContent = `Bagian ${Math.min(t.selesai+1, t.total)} dari ${t.total}` + (t.selesai > 0 ? ` · sisa ±${fmt(lalu/t.selesai*(t.total-t.selesai))}` : "");
+        bar.classList.remove("tunggu"); $("tLewati").hidden = true;
+        const p = t.total ? t.selesai / t.total : 0;
+        $("prosesJudul").textContent = `Kalimat ${Math.min(t.selesai+1, t.total)} dari ${t.total}`;
+        ket.textContent = t.detik_per_bagian ? `±${t.detik_per_bagian} dtk per kalimat · sisa ±${fmt(t.detik_per_bagian*(t.total-t.selesai))}` : "Membuat kalimat pertama… (paling lama, mesin sedang “pemanasan”)";
         isi.style.width = Math.max(4, p*100) + "%";
       }
+      if (t.status === "batal") throw new Error("Dibatalkan.");
       if (t.status === "gagal") throw new Error(t.galat || "Gagal membuat suara");
       if (t.status === "selesai") {
-        bar.classList.remove("tunggu"); isi.style.width = "100%"; $("prosesJudul").textContent = "Selesai";
-        const h = {id, judul: `${judul} - ${nama}`};
-        await pasangAudio(h);
+        bar.classList.remove("tunggu"); isi.style.width = "100%"; $("prosesJudul").textContent = "Selesai"; ket.textContent = "";
+        await pasangAudio({id: tugasId, judul: `${judul} - ${nama}`});
         pesan(`✅ Selesai — ${fmt(t.durasi)} audio, diproses ${fmt(t.proses)}` + (t.dipakai && t.dipakai !== emosi ? ` · memakai contoh "${t.dipakai}"` : ""));
         toast("Suara siap diputar");
         break;
       }
     }
-  } catch(e) { pesan(e.message, true); $("prosesJudul").textContent = "Berhenti"; bar.classList.remove("tunggu"); }
-  finally { clearInterval(tJam); tb.disabled = false; tb.textContent = "Buat Suara"; setTimeout(() => pr.classList.remove("tampil"), 4000); }
+  } catch(e) { pesan(e.message, !dibatalkan); $("prosesJudul").textContent = "Berhenti"; bar.classList.remove("tunggu"); }
+  finally { clearInterval(tJam); tugasId = null; $("tLewati").hidden = true; tb.disabled = false; tb.textContent = "Buat Suara"; setTimeout(() => pr.classList.remove("tampil"), 4000); }
 };
 
 // ---------- pemutar
