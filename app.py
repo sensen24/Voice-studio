@@ -325,7 +325,11 @@ def _kerjakan(tid):
             t["detik_per_bagian"] = round((time.time() - mulai) / t["selesai"], 1)
         audio = np.concatenate(potong[:-1])
         audio = audio / (float(np.max(np.abs(audio))) or 1.0) * 0.95
-        sf.write(os.path.join(HASIL, f"{tid}.wav"), audio, SR, subtype="PCM_16")
+        wav = os.path.join(HASIL, f"{tid}.wav")
+        sf.write(wav, audio, SR, subtype="PCM_16")
+        # versi MP3 kecil (±10x lebih ringan) supaya cepat diputar di HP
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", wav, "-codec:a", "libmp3lame", "-b:a", "128k",
+                        os.path.join(HASIL, f"{tid}.mp3")], capture_output=True)
         t.update(status="selesai", durasi=round(len(audio) / SR, 1), proses=round(time.time() - mulai),
                  dipakai=", ".join(sorted(dipakai_semua)))
     except Exception as e:  # noqa: BLE001
@@ -375,7 +379,7 @@ def _bersihkan():
         p = os.path.join(HASIL, n)
         if os.path.getmtime(p) < batas:
             os.remove(p)
-            TUGAS.pop(n[:-4], None)
+            TUGAS.pop(n.split(".")[0], None)
 
 
 PEKERJA = threading.Thread(target=_pekerja, daemon=True)
@@ -517,6 +521,17 @@ def batal_semua(x_sandi: str = Header(default="")):
             t["status"] = "batal"
             n += 1
     return {"ok": True, "dibatalkan": n}
+
+
+@app.get("/api/hasil/{tid}.mp3")
+def hasil_mp3(tid: str, sandi: str = "", nama: str = "suara", unduh: int = 0):
+    cek_sandi(sandi)
+    p = os.path.join(HASIL, re.sub(r"[^a-f0-9]", "", tid) + ".mp3")
+    if not os.path.exists(p):
+        raise HTTPException(404, "File tidak ada")
+    if unduh:
+        return FileResponse(p, media_type="audio/mpeg", filename=(aman(nama) or "suara") + ".mp3")
+    return FileResponse(p, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/hasil/{tid}.wav")

@@ -142,7 +142,7 @@ canvas{width:100%;height:100%;display:block}
 .info-putar{flex:1;min-width:0}
 .info-putar b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .info-putar span{font-size:12.5px;color:#B3ADD6;font-variant-numeric:tabular-nums}
-.unduh{height:42px;padding:0 14px;border-radius:12px;background:#fff;color:var(--tinta);font-size:14px}
+.unduh{height:42px;padding:0 12px;border-radius:12px;background:#fff;color:var(--tinta);font-size:14px}
 .unduh[aria-disabled=true]{opacity:.35;pointer-events:none}
 
 /* ---------- bank */
@@ -239,7 +239,8 @@ canvas{width:100%;height:100%;display:block}
           <div class="kontrol">
             <button class="tombol-putar" id="tPutar" disabled aria-label="Putar"><svg id="ikon" width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><path d="M6 4l11 6-11 6z"/></svg></button>
             <div class="info-putar"><b id="judulPutar">Belum ada hasil</b><span id="waktu">0:00 / 0:00</span></div>
-            <a class="btn unduh" id="tUnduh" aria-disabled="true" href="#"><svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor"><path d="M9 3h2v8l3-3 1.4 1.4L10 14.8 4.6 9.4 6 8l3 3z"/><path d="M4 16h12v2H4z"/></svg>WAV</a>
+<a class="btn unduh" id="tUnduhMp3" aria-disabled="true" href="#">MP3</a>
+            <a class="btn unduh" id="tUnduh" aria-disabled="true" href="#">WAV</a>
           </div>
           <audio id="audio" preload="auto"></audio>
         </div>
@@ -712,27 +713,21 @@ const audio = $("audio"), cv = $("gel"), ctx = cv.getContext("2d"), wadah = $("g
 let puncak = null, raf = 0;
 function ukur(){ const r = wadah.getBoundingClientRect(), p = devicePixelRatio || 1; cv.width = Math.max(1, r.width*p|0); cv.height = Math.max(1, r.height*p|0); }
 async function pasangAudio(h){
-  const url = urlHasil(h);
-  const a = $("tUnduh"); a.href = url + "&unduh=1"; a.setAttribute("aria-disabled", "false");
+  const q = `?sandi=${encodeURIComponent(sandi)}&nama=${encodeURIComponent(h.judul)}`;
+  const mp3 = `/api/hasil/${h.id}.mp3${q}`, wav = `/api/hasil/${h.id}.wav${q}`;
+  const a = $("tUnduh"); a.href = wav + "&unduh=1"; a.setAttribute("aria-disabled", "false");
+  const m = $("tUnduhMp3"); m.href = mp3 + "&unduh=1"; m.setAttribute("aria-disabled", "false");
   $("tPutar").disabled = false; $("kosong").style.display = "none"; $("judulPutar").textContent = h.judul;
-  let buf = null;
-  for (let i = 0; i < 4 && !buf; i++) {                // sinyal HP kadang putus sebentar: coba ulang
-    try { const r = await fetch(url, {cache:"no-store"}); if (r.ok) buf = await r.arrayBuffer(); } catch(e) {}
-    if (!buf) await new Promise(r => setTimeout(r, 1500));
-  }
-  if (!buf) {                                          // tetap bisa diputar & diunduh langsung dari server
-    audio.src = url; puncak = null; loop();
-    $("kosong").style.display = "grid"; $("kosong").textContent = "Gelombang tidak bisa ditampilkan — tekan ▶ untuk putar atau WAV untuk unduh";
-    return;
-  }
-  audio.src = URL.createObjectURL(new Blob([buf], {type:"audio/wav"}));
-  try {
+  audio.src = mp3; audio.load(); puncak = null; loop();         // putar langsung MP3 ringan
+  try {                                                          // gelombang (opsional)
+    const r = await fetch(mp3, {cache:"no-store"}); if (!r.ok) throw 0;
+    const buf = await r.arrayBuffer();
     const AC = window.AudioContext || window.webkitAudioContext, ac = new AC();
-    const data = (await ac.decodeAudioData(buf.slice(0))).getChannelData(0); ac.close && ac.close();
+    const data = (await ac.decodeAudioData(buf)).getChannelData(0); ac.close && ac.close();
     ukur(); const n = Math.max(40, cv.width / (4*(devicePixelRatio||1)) | 0), per = Math.max(1, data.length/n | 0);
-    puncak = new Float32Array(n); let m = 1e-6;
-    for (let b = 0; b < n; b++) { let s = 0; for (let i = b*per; i < Math.min(data.length, (b+1)*per); i += 8) s += Math.abs(data[i]); puncak[b] = s; if (s > m) m = s; }
-    for (let b = 0; b < n; b++) puncak[b] = Math.pow(puncak[b]/m, .7);
+    puncak = new Float32Array(n); let mx = 1e-6;
+    for (let b = 0; b < n; b++) { let s = 0; for (let i = b*per; i < Math.min(data.length, (b+1)*per); i += 8) s += Math.abs(data[i]); puncak[b] = s; if (s > mx) mx = s; }
+    for (let b = 0; b < n; b++) puncak[b] = Math.pow(puncak[b]/mx, .7);
   } catch(e) { puncak = null; }
   loop();
 }
