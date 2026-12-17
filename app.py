@@ -5,6 +5,7 @@ Mesin suara: OmniVoice (k2-fsa, Apache-2.0) berjalan di CPU.
 - Buat suara: teks tanpa batas, dipecah per kalimat, disambung jadi satu WAV.
 Data (bank suara, hasil, model) disimpan di Volume Railway yang dipasang di /data.
 """
+import io
 import os
 import re
 import shutil
@@ -13,12 +14,14 @@ import tempfile
 import threading
 import time
 import uuid
+import zipfile
+import zlib
 from queue import Queue
 
 import numpy as np
 import soundfile as sf
 from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from pydantic import BaseModel
 
 DATA = os.environ.get("DATA_DIR", "/data")
@@ -153,6 +156,17 @@ def _prompt(model, ref, ref_teks, kunci):
     return p
 
 
+def _kunci_acak(benih):
+    import random
+    random.seed(benih)
+    np.random.seed(benih)
+    try:
+        import torch
+        torch.manual_seed(benih)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _kerjakan(tid):
     t = TUGAS[tid]
     model = MODEL["obj"]
@@ -164,7 +178,10 @@ def _kerjakan(tid):
         t.update(status="proses", total=len(bagian), selesai=0, dipakai=dipakai)
         hening = np.zeros(int(SR * float(t["jeda"])), dtype=np.float32)
         potong, mulai = [], time.time()
+        # benih tetap per tokoh+emosi -> warna suara tokoh selalu sama di setiap video
+        benih = zlib.crc32(f"{aman(t['nama']).lower()}|{dipakai}".encode()) & 0x7FFFFFFF
         for b in bagian:
+            _kunci_acak(benih)
             arg = dict(text=b, speed=tempo, num_step=int(t["langkah"]))
             if prompt is not None:
                 arg["voice_clone_prompt"] = prompt
@@ -232,7 +249,8 @@ def halaman():
 @app.get("/api/status")
 def status(x_sandi: str = Header(default="")):
     return {"model": MODEL["status"], "galat": MODEL["galat"], "butuh_sandi": bool(SANDI),
-            "sandi_ok": (not SANDI) or x_sandi == SANDI, "emosi": EMOSI, "antrian": ANTRIAN.qsize()}
+            "sandi_ok": (not SANDI) or x_sandi == SANDI, "emosi": EMOSI, "antrian": ANTRIAN.qsize(),
+            "permanen": os.path.ismount(DATA) or os.environ.get("RAILWAY_VOLUME_MOUNT_PATH") == DATA}
 
 
 @app.get("/api/bank")
@@ -327,3 +345,46 @@ def hasil(tid: str, sandi: str = "", nama: str = "suara"):
     if not os.path.exists(p):
         raise HTTPException(404, "File tidak ada (lebih dari 24 jam dihapus)")
     return FileResponse(p, media_type="audio/wav", filename=(aman(nama) or "suara") + ".wav")
+
+
+# ------------------------------------------------------------------ cadangan bank suara
+@app.get("/api/cadangan")
+def cadangan(sandi: str = ""):
+    cek_sandi(sandi)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for n, es in daftar_bank().items():
+            for e in es:
+                for ext in (".wav", ".txt"):
+                    p = os.path.join(BANK, n, e + ext)
+                    if os.path.exists(p):
+                        z.write(p, f"{n}/{e}{ext}")
+    buf.seek(0)
+    nama = "cadangan-suara-" + time.strftime("%Y%m%d") + ".zip"
+    return StreamingResponse(buf, media_type="application/zip",
+                             headers={"Content-Disposition": f'attachment; filename="{nama}"'})
+
+
+@app.post("/api/pulihkan")
+async def pulihkan(berkas: UploadFile = File(...), x_sandi: str = Header(default="")):
+    cek_sandi(x_sandi)
+    data = await berkas.read()
+    try:
+        z = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile:
+        raise HTTPException(400, "File bukan cadangan .zip")
+    jumlah = 0
+    for info in z.infolist():
+        bagian = info.filename.replace("\\", "/").strip("/").split("/")
+        if len(bagian) != 2 or info.file_size > 20_000_000:
+            continue
+        n, berkas_nama = aman(bagian[0]), bagian[1]
+        e, ext = os.path.splitext(berkas_nama)
+        if not n or e not in EMOSI or ext not in (".wav", ".txt"):
+            continue
+        os.makedirs(os.path.join(BANK, n), exist_ok=True)
+        with open(os.path.join(BANK, n, e + ext), "wb") as fh:
+            fh.write(z.read(info))
+        jumlah += ext == ".wav"
+    _cache_prompt.clear()
+    return {"ok": True, "jumlah": jumlah, "bank": daftar_bank()}
