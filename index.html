@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Suara Studio Gratis — Clone Suara & Ekspresi</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/plus-jakarta-sans@5/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/plus-jakarta-sans@5/700.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/plus-jakarta-sans@5/800.css">
+<style>
+  :root{--kertas:#F4F2FB;--kartu:#fff;--tinta:#1C1830;--redup:#6C6889;--garis:#E3DFF2;--ungu:#5B3DF5;--ungu-muda:#ECE8FF;--mint:#0FA88E;--merah:#D6344B}
+  *{box-sizing:border-box} html,body{margin:0}
+  body{font-family:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--kertas);color:var(--tinta);line-height:1.5;-webkit-font-smoothing:antialiased}
+  .wadah{max-width:1180px;margin:0 auto;padding:26px 18px 60px}
+  header{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:20px}
+  .merek{display:flex;align-items:center;gap:14px}
+  .logo{width:46px;height:46px;border-radius:14px;background:var(--tinta);display:grid;place-items:center}
+  h1{font-size:27px;line-height:1.1;margin:0;font-weight:800;letter-spacing:-.02em}
+  .sub{margin:4px 0 0;color:var(--redup);font-size:14.5px}
+  .status-model{font-size:13px;color:var(--redup);display:flex;align-items:center;gap:8px}
+  .titik{width:9px;height:9px;border-radius:50%;background:#E0A21B}.titik.ok{background:var(--mint)}.titik.gagal{background:var(--merah)}
+  .tata{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(320px,1fr);gap:18px;align-items:start}
+  @media (max-width:900px){.tata{grid-template-columns:1fr}}
+  .kartu{background:var(--kartu);border:1px solid var(--garis);border-radius:22px;padding:22px}
+  .kartu+.kartu{margin-top:18px}
+  h2{font-size:15px;margin:0 0 14px;font-weight:800}
+  .label{display:block;font-size:13px;font-weight:700;color:var(--redup);margin:0 0 7px}
+  .baris{margin-bottom:18px}
+  .kepala{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:10px}
+  .kecil{font-size:13px;color:var(--redup);font-variant-numeric:tabular-nums}
+  textarea{width:100%;min-height:340px;resize:vertical;border:1px solid var(--garis);border-radius:16px;padding:18px;font:inherit;font-size:16.5px;line-height:1.7;color:var(--tinta);background:#FCFBFF;outline:none}
+  textarea:focus,select:focus,input:focus{border-color:var(--ungu);box-shadow:0 0 0 3px var(--ungu-muda);outline:none}
+  select,input[type=text],input[type=password]{width:100%;height:44px;border:1px solid var(--garis);border-radius:12px;padding:0 12px;font:inherit;font-size:15px;color:var(--tinta);background:#fff}
+  .petunjuk{font-size:13px;color:var(--redup);margin:10px 0 0}
+  .tag{border:0;background:var(--ungu-muda);color:var(--ungu);padding:3px 8px;border-radius:7px;font:inherit;font-size:12.5px;cursor:pointer;margin:2px 2px 0 0}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{border:1px solid var(--garis);background:#fff;border-radius:999px;padding:8px 13px;font:inherit;font-size:14px;cursor:pointer;color:var(--tinta);position:relative}
+  .chip[aria-pressed=true]{background:var(--tinta);border-color:var(--tinta);color:#fff}
+  .chip.ada::after{content:"";position:absolute;top:5px;right:6px;width:6px;height:6px;border-radius:50%;background:var(--mint)}
+  .segmen{display:grid;grid-template-columns:1fr 1fr;background:var(--kertas);border-radius:12px;padding:4px;gap:4px}
+  .segmen button{height:38px;border:0;border-radius:9px;background:transparent;font:inherit;font-weight:700;color:var(--redup);cursor:pointer}
+  .segmen button[aria-pressed=true]{background:#fff;color:var(--tinta);box-shadow:0 1px 2px rgba(28,24,48,.12)}
+  input[type=range]{width:100%;accent-color:var(--ungu)}
+  .geser-label{display:flex;justify-content:space-between;font-size:12.5px;color:var(--redup)}
+  button.utama{width:100%;height:54px;border:0;border-radius:16px;background:var(--ungu);color:#fff;font:inherit;font-weight:800;font-size:16px;cursor:pointer}
+  button.utama:disabled{opacity:.55;cursor:not-allowed}
+  button.kedua{height:42px;border:1px solid var(--garis);border-radius:12px;background:#fff;font:inherit;font-weight:700;font-size:14px;padding:0 14px;cursor:pointer;color:var(--tinta)}
+  button.rekam{background:var(--merah);color:#fff;border-color:var(--merah)}
+  button:focus-visible,.chip:focus-visible{outline:3px solid var(--ungu);outline-offset:2px}
+  .gel{position:relative;height:110px;border-radius:16px;background:var(--tinta);overflow:hidden;cursor:pointer;margin-top:18px}
+  canvas{width:100%;height:100%;display:block}
+  .kosong{position:absolute;inset:0;display:grid;place-items:center;color:#9A95B8;font-size:14px;text-align:center;padding:0 20px}
+  .kontrol{display:flex;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap}
+  .putar{width:50px;height:50px;border-radius:50%;border:0;background:var(--mint);color:#fff;cursor:pointer;display:grid;place-items:center}
+  .putar:disabled{background:#C9C4DE}
+  .waktu{flex:1;font-size:14px;color:var(--redup);font-variant-numeric:tabular-nums}
+  .unduh{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 16px;border-radius:12px;background:var(--ungu-muda);color:var(--ungu);font-weight:800;text-decoration:none;font-size:14.5px}
+  .unduh[aria-disabled=true]{pointer-events:none;opacity:.5}
+  .bar{height:6px;background:var(--ungu-muda);border-radius:99px;overflow:hidden;margin-top:10px;display:none}.bar i{display:block;height:100%;width:0;background:var(--ungu);transition:width .4s}
+  .status{margin-top:12px;font-size:14px;min-height:21px}.status.galat{color:var(--merah)}
+  .daftar-bank{display:grid;gap:8px;margin-top:14px}
+  .item{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border:1px solid var(--garis);border-radius:14px;padding:10px 12px}
+  .item b{margin-right:auto}
+  .mini{border:1px solid var(--garis);background:#fff;border-radius:999px;padding:4px 10px;font:inherit;font-size:13px;cursor:pointer}
+  .mini.hapus{color:var(--merah)}
+  .dua{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .tirai{position:fixed;inset:0;background:rgba(28,24,48,.55);display:none;place-items:center;padding:20px;z-index:9}
+  .tirai .kartu{max-width:380px;width:100%}
+  @media (prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<div class="wadah">
+  <header>
+    <div class="merek">
+      <div class="logo" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 28 28"><rect x="3" y="11" width="3" height="6" rx="1.5" fill="#B9AAFF"/><rect x="8.5" y="7" width="3" height="14" rx="1.5" fill="#fff"/><rect x="14" y="3" width="3" height="22" rx="1.5" fill="#B9AAFF"/><rect x="19.5" y="8" width="3" height="12" rx="1.5" fill="#fff"/><rect x="25" y="12" width="2" height="4" rx="1" fill="#B9AAFF"/></svg></div>
+      <div><h1>Suara Studio Gratis</h1><p class="sub">Clone suaramu, pilih emosinya, ubah narasi jadi suara — tanpa biaya API.</p></div>
+    </div>
+    <div class="status-model"><span class="titik" id="titik"></span><span id="teksStatus">Menghubungkan…</span></div>
+  </header>
+
+  <div class="tata">
+    <section class="kartu" aria-labelledby="hNarasi">
+      <div class="kepala"><h2 id="hNarasi" style="margin:0">Narasi</h2><span class="kecil" id="hitung">0 karakter · 0 kata</span></div>
+      <textarea id="teks" aria-label="Teks narasi" placeholder="Tulis atau tempel narasimu di sini. Tidak ada batas panjang — teks panjang otomatis dipecah per kalimat lalu disambung jadi satu file WAV."></textarea>
+      <p class="petunjuk">Sisipkan ekspresi (ketuk untuk menambah):
+        <button class="tag" data-tag="[laughter]">tertawa</button><button class="tag" data-tag="[sigh]">menghela napas</button><button class="tag" data-tag="[surprise-ah]">kaget "ah!"</button><button class="tag" data-tag="[surprise-wa]">kaget "wah!"</button><button class="tag" data-tag="[question-ah]">bertanya "ha?"</button><button class="tag" data-tag="[dissatisfaction-hnn]">kesal "hmm"</button>
+      </p>
+      <div class="gel" id="gelWadah" tabindex="0" role="slider" aria-label="Posisi audio" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <canvas id="gel"></canvas><div class="kosong" id="kosong">Hasil suara akan muncul di sini</div>
+      </div>
+      <div class="kontrol">
+        <button class="putar" id="tPutar" disabled aria-label="Putar"><svg id="ikon" width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><path d="M6 4l11 6-11 6z"/></svg></button>
+        <span class="waktu" id="waktu">0:00 / 0:00</span>
+        <a class="unduh" id="tUnduh" aria-disabled="true" href="#"><svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path d="M9 3h2v8l3-3 1.4 1.4L10 14.8 4.6 9.4 6 8l3 3z"/><path d="M4 16h12v2H4z"/></svg>Unduh WAV</a>
+      </div>
+      <audio id="audio" preload="auto"></audio>
+    </section>
+
+    <div>
+      <aside class="kartu" aria-label="Pengaturan suara">
+        <div class="baris">
+          <label class="label" for="tokoh">Karakter suara (hasil clone)</label>
+          <select id="tokoh"></select>
+          <p class="petunjuk" id="infoTokoh"></p>
+        </div>
+        <div class="baris">
+          <span class="label">Emosi / vibe <span style="font-weight:400">(titik hijau = sudah ada contohnya)</span></span>
+          <div class="chips" id="emosi" role="group" aria-label="Emosi"></div>
+        </div>
+        <div class="baris">
+          <label class="label" for="tempo">Tempo</label>
+          <input type="range" id="tempo" min="0.7" max="1.3" step="0.05" value="1">
+          <div class="geser-label"><span>Pelan</span><span>Normal</span><span>Cepat</span></div>
+        </div>
+        <div class="baris">
+          <label class="label" for="jeda">Jeda antar kalimat</label>
+          <input type="range" id="jeda" min="0.1" max="0.8" step="0.05" value="0.3">
+          <div class="geser-label"><span>Rapat</span><span>Lega</span></div>
+        </div>
+        <div class="baris">
+          <span class="label">Kualitas</span>
+          <div class="segmen" role="group" aria-label="Kualitas">
+            <button type="button" data-k="cepat" aria-pressed="true">Cepat</button>
+            <button type="button" data-k="terbaik" aria-pressed="false">Terbaik</button>
+          </div>
+        </div>
+        <button class="utama" id="tBuat">Buat Suara</button>
+        <div class="bar" id="bar"><i id="barIsi"></i></div>
+        <div class="status" id="status" role="status" aria-live="polite"></div>
+      </aside>
+
+      <section class="kartu" aria-labelledby="hBank">
+        <h2 id="hBank">🗂️ Bank Suara (clone)</h2>
+        <p class="petunjuk" style="margin-top:0">Rekam atau unggah contoh 3–10 detik, diucapkan <b>dengan emosi yang dipilih</b>. Minimal isi emosi <b>biasa</b>. Hanya clone suaramu sendiri atau yang sudah memberi izin.</p>
+        <div class="dua baris" style="margin-top:12px">
+          <div><label class="label" for="bNama">Nama tokoh</label><input type="text" id="bNama" list="daftarNama" placeholder="Mak Ijah"><datalist id="daftarNama"></datalist></div>
+          <div><label class="label" for="bEmosi">Emosi contoh</label><select id="bEmosi"></select></div>
+        </div>
+        <div class="baris">
+          <span class="label">Contoh suara</span>
+          <div class="dua">
+            <button class="kedua" id="tRekam" type="button">🎙️ Rekam</button>
+            <button class="kedua" id="tPilih" type="button">📁 Unggah file</button>
+          </div>
+          <input type="file" id="berkas" accept="audio/*" hidden>
+          <audio id="pratinjau" controls style="width:100%;margin-top:10px;display:none"></audio>
+        </div>
+        <div class="baris">
+          <label class="label" for="bTeks">Kalimat yang diucapkan di contoh (disarankan)</label>
+          <input type="text" id="bTeks" placeholder="Contoh: Heh! Bayar kos dulu sebelum tanggal sepuluh!">
+        </div>
+        <button class="utama" id="tSimpan" style="height:48px">💾 Simpan contoh</button>
+        <div class="status" id="statusBank" role="status" aria-live="polite"></div>
+        <div class="daftar-bank" id="daftarBank"></div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="tirai" id="tirai">
+  <div class="kartu">
+    <h2>🔒 Masukkan sandi</h2>
+    <p class="petunjuk" style="margin-top:0">Situs ini dilindungi sandi (APP_PASSWORD di Railway).</p>
+    <input type="password" id="sandi" placeholder="Sandi" style="margin:12px 0">
+    <button class="utama" id="tSandi" style="height:46px">Masuk</button>
+    <div class="status galat" id="statusSandi"></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const ls = { get:k=>{try{return localStorage.getItem(k)}catch(e){return null}}, set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}} };
+  const LABEL = {biasa:"🎙️ Biasa",ceria:"😄 Ceria",sedih:"😢 Sedih",marah:"😠 Marah",takut:"😨 Takut",berbisik:"🤫 Berbisik",seram:"👻 Seram",semangat:"🔥 Semangat",puitis:"🌙 Puitis",lucu:"🤪 Lucu"};
+  let EMOSI = Object.keys(LABEL), bank = {}, sandi = ls.get("ssg_sandi") || "", emosi = "biasa", kualitas = "cepat";
+
+  async function api(path, opt = {}){
+    opt.headers = Object.assign({"X-Sandi": sandi}, opt.headers || {});
+    const r = await fetch(path, opt);
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401) { mintaSandi(); throw new Error("Sandi diperlukan"); }
+    if (!r.ok) throw new Error(j.detail || `HTTP ${r.status}`);
+    return j;
+  }
+
+  // ---------- sandi
+  function mintaSandi(){ $("tirai").style.display = "grid"; $("sandi").focus(); }
+  $("tSandi").onclick = async () => {
+    sandi = $("sandi").value; ls.set("ssg_sandi", sandi);
+    const s = await fetch("/api/status", {headers:{"X-Sandi":sandi}}).then(r => r.json());
+    if (s.sandi_ok) { $("tirai").style.display = "none"; muatBank(); } else $("statusSandi").textContent = "Sandi salah.";
+  };
+  $("sandi").addEventListener("keydown", e => { if (e.key === "Enter") $("tSandi").click(); });
+
+  // ---------- status model
+  async function cekStatus(){
+    try {
+      const s = await fetch("/api/status", {headers:{"X-Sandi":sandi}}).then(r => r.json());
+      EMOSI = s.emosi || EMOSI;
+      const t = $("titik"), x = $("teksStatus");
+      if (s.model === "siap") { t.className = "titik ok"; x.textContent = "Mesin suara siap" + (s.antrian ? ` · ${s.antrian} antrian` : ""); }
+      else if (s.model === "gagal") { t.className = "titik gagal"; x.textContent = "Mesin gagal dimuat: " + s.galat; }
+      else { t.className = "titik"; x.textContent = "Menyiapkan mesin suara… (pertama kali bisa 5–10 menit)"; setTimeout(cekStatus, 5000); }
+      if (s.butuh_sandi && !s.sandi_ok) mintaSandi();
+      return s;
+    } catch(e) { $("teksStatus").textContent = "Server belum bisa dihubungi"; setTimeout(cekStatus, 5000); }
+  }
+
+  // ---------- kontrol
+  const selE = $("bEmosi");
+  EMOSI.forEach(e => selE.add(new Option(LABEL[e] || e, e)));
+  function gambarEmosi(){
+    const ada = bank[$("tokoh").value] || [];
+    const g = $("emosi"); g.innerHTML = "";
+    EMOSI.forEach(e => {
+      const c = document.createElement("button");
+      c.type = "button"; c.className = "chip" + (ada.includes(e) ? " ada" : ""); c.textContent = LABEL[e] || e;
+      c.setAttribute("aria-pressed", String(e === emosi));
+      c.onclick = () => { emosi = e; gambarEmosi(); };
+      g.appendChild(c);
+    });
+    $("infoTokoh").textContent = $("tokoh").value
+      ? (ada.includes(emosi) ? `Memakai contoh "${emosi}".` : `Contoh "${emosi}" belum ada — pakai contoh "${ada.includes("biasa") ? "biasa" : ada[0]}" dengan tempo disesuaikan.`)
+      : "Belum ada karakter. Buat dulu di Bank Suara di bawah.";
+  }
+  $("tokoh").onchange = () => { ls.set("ssg_tokoh", $("tokoh").value); gambarEmosi(); };
+  document.querySelectorAll(".segmen button").forEach(b => b.onclick = () => {
+    kualitas = b.dataset.k; document.querySelectorAll(".segmen button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  });
+  const teks = $("teks");
+  function hitung(){ const t = teks.value, n = (t.trim().match(/\S+/g) || []).length;
+    $("hitung").textContent = `${t.length.toLocaleString("id-ID")} karakter · ${n.toLocaleString("id-ID")} kata`; }
+  teks.value = ls.get("ssg_teks") || ""; hitung();
+  teks.addEventListener("input", () => { hitung(); ls.set("ssg_teks", teks.value); });
+  document.querySelectorAll(".tag").forEach(b => b.onclick = () => {
+    const s = teks.selectionStart ?? teks.value.length, tag = " " + b.dataset.tag + " ";
+    teks.value = teks.value.slice(0, s) + tag + teks.value.slice(teks.selectionEnd ?? s);
+    teks.focus(); teks.selectionStart = teks.selectionEnd = s + tag.length; hitung(); ls.set("ssg_teks", teks.value);
+  });
+
+  // ---------- bank suara
+  async function muatBank(){
+    try { bank = await api("/api/bank"); } catch(e) { return; }
+    const sel = $("tokoh"), lama = sel.value || ls.get("ssg_tokoh");
+    sel.innerHTML = "";
+    const nama = Object.keys(bank);
+    if (!nama.length) sel.add(new Option("— belum ada karakter —", ""));
+    nama.forEach(n => sel.add(new Option(`${n} (${bank[n].length} emosi)`, n)));
+    if (lama && bank[lama]) sel.value = lama;
+    const dl = $("daftarNama"); dl.innerHTML = ""; nama.forEach(n => { const o = document.createElement("option"); o.value = n; dl.appendChild(o); });
+    gambarEmosi(); gambarDaftar();
+  }
+  function gambarDaftar(){
+    const d = $("daftarBank"); d.innerHTML = "";
+    Object.entries(bank).forEach(([n, es]) => {
+      const it = document.createElement("div"); it.className = "item";
+      const b = document.createElement("b"); b.textContent = n; it.appendChild(b);
+      es.forEach(e => {
+        const p = document.createElement("button"); p.className = "mini"; p.type = "button"; p.textContent = "▶ " + e;
+        p.onclick = () => { const a = new Audio(`/api/contoh.wav?nama=${encodeURIComponent(n)}&emosi=${encodeURIComponent(e)}&sandi=${encodeURIComponent(sandi)}`); a.play(); };
+        const h = document.createElement("button"); h.className = "mini hapus"; h.type = "button"; h.textContent = "✕"; h.setAttribute("aria-label", `Hapus ${e} milik ${n}`);
+        h.onclick = async () => { if (!confirm(`Hapus contoh "${e}" milik ${n}?`)) return;
+          bank = (await api(`/api/contoh?nama=${encodeURIComponent(n)}&emosi=${encodeURIComponent(e)}`, {method:"DELETE"})).bank; muatBank(); };
+        it.append(p, h);
+      });
+      d.appendChild(it);
+    });
+  }
+
+  let rekaman = null, perekam = null, potongan = [];
+  function setRekaman(blob, nama){
+    rekaman = { blob, nama };
+    const p = $("pratinjau"); p.src = URL.createObjectURL(blob); p.style.display = "block";
+  }
+  $("tPilih").onclick = () => $("berkas").click();
+  $("berkas").onchange = e => { const f = e.target.files[0]; if (f) setRekaman(f, f.name); };
+  $("tRekam").onclick = async () => {
+    const t = $("tRekam");
+    if (perekam && perekam.state === "recording") { perekam.stop(); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      potongan = []; perekam = new MediaRecorder(stream);
+      perekam.ondataavailable = e => e.data.size && potongan.push(e.data);
+      perekam.onstop = () => {
+        stream.getTracks().forEach(x => x.stop());
+        const tipe = perekam.mimeType || "audio/webm", ext = tipe.includes("mp4") ? "m4a" : tipe.includes("ogg") ? "ogg" : "webm";
+        setRekaman(new Blob(potongan, { type: tipe }), "rekaman." + ext);
+        t.textContent = "🎙️ Rekam ulang"; t.classList.remove("rekam");
+      };
+      perekam.start(); t.textContent = "⏹ Berhenti merekam"; t.classList.add("rekam");
+    } catch(e) { $("statusBank").textContent = "Mikrofon tidak bisa dipakai: " + e.message; $("statusBank").className = "status galat"; }
+  };
+  $("tSimpan").onclick = async () => {
+    const st = $("statusBank"); st.className = "status";
+    const nama = $("bNama").value.trim();
+    if (!nama) { st.textContent = "Isi nama tokoh."; st.className = "status galat"; return; }
+    if (!rekaman) { st.textContent = "Rekam atau unggah contoh suara dulu."; st.className = "status galat"; return; }
+    const fd = new FormData();
+    fd.append("nama", nama); fd.append("emosi", selE.value); fd.append("transkrip", $("bTeks").value);
+    fd.append("berkas", rekaman.blob, rekaman.nama);
+    $("tSimpan").disabled = true; st.textContent = "Menyimpan…";
+    try {
+      const j = await api("/api/contoh", { method: "POST", body: fd });
+      st.textContent = `✅ Tersimpan: ${nama} · ${selE.value} (${j.durasi} dtk)`;
+      ls.set("ssg_tokoh", nama); rekaman = null; $("pratinjau").style.display = "none"; $("bTeks").value = "";
+      await muatBank(); $("tokoh").value = nama; gambarEmosi();
+    } catch(e) { st.textContent = "Gagal: " + e.message; st.className = "status galat"; }
+    finally { $("tSimpan").disabled = false; }
+  };
+
+  // ---------- buat suara
+  const status = $("status");
+  function pesan(t, galat){ status.textContent = t; status.className = "status" + (galat ? " galat" : ""); }
+  $("tBuat").onclick = async () => {
+    const nama = $("tokoh").value;
+    if (!nama) { pesan("Buat karakter suara dulu di Bank Suara.", true); return; }
+    if (!teks.value.trim()) { pesan("Tulis narasinya dulu.", true); teks.focus(); return; }
+    $("tBuat").disabled = true; $("bar").style.display = "block"; $("barIsi").style.width = "3%";
+    try {
+      const { id } = await api("/api/buat", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nama, emosi, teks: teks.value, tempo: +$("tempo").value, jeda: +$("jeda").value, kualitas }) });
+      while (true) {
+        await new Promise(r => setTimeout(r, 2000));
+        const t = await api(`/api/tugas/${id}`);
+        if (t.status === "antri") pesan("Menunggu giliran… (mesin sedang membuat suara lain / masih dimuat)");
+        if (t.status === "proses") { pesan(`Membuat suara bagian ${t.selesai + 1} dari ${t.total}…`); $("barIsi").style.width = `${Math.max(3, t.selesai / t.total * 100)}%`; }
+        if (t.status === "gagal") throw new Error(t.galat || "Gagal");
+        if (t.status === "selesai") {
+          $("barIsi").style.width = "100%";
+          const judul = (teks.value.trim().split(/\s+/).slice(0, 4).join(" ") + " - " + nama).replace(/[^\p{L}\p{N} _-]/gu, "");
+          await pasangAudio(`/api/hasil/${id}.wav?sandi=${encodeURIComponent(sandi)}&nama=${encodeURIComponent(judul)}`);
+          pesan(`✅ Selesai — durasi ${t.durasi} dtk, diproses ${t.proses} dtk` + (t.dipakai !== emosi ? ` (memakai contoh "${t.dipakai}")` : ""));
+          break;
+        }
+      }
+    } catch(e) { pesan("Gagal: " + e.message, true); }
+    finally { $("tBuat").disabled = false; setTimeout(() => { $("bar").style.display = "none"; $("barIsi").style.width = "0"; }, 800); }
+  };
+
+  // ---------- pemutar + gelombang
+  const audio = $("audio"), cv = $("gel"), ctx = cv.getContext("2d"), wadah = $("gelWadah");
+  let puncak = null, raf = 0;
+  const fmt = d => { if (!isFinite(d)) d = 0; return `${Math.floor(d / 60)}:${String(Math.floor(d % 60)).padStart(2, "0")}`; };
+  function ukur(){ const r = wadah.getBoundingClientRect(), p = devicePixelRatio || 1; cv.width = Math.max(1, r.width * p | 0); cv.height = Math.max(1, r.height * p | 0); }
+  async function pasangAudio(url){
+    const buf = await fetch(url).then(r => { if (!r.ok) throw new Error("Hasil tidak bisa diambil"); return r.arrayBuffer(); });
+    const blob = new Blob([buf], { type: "audio/wav" });
+    audio.src = URL.createObjectURL(blob);
+    const a = $("tUnduh"); a.href = url; a.setAttribute("aria-disabled", "false");
+    $("tPutar").disabled = false; $("kosong").style.display = "none";
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext, ac = new AC();
+      const data = (await ac.decodeAudioData(buf.slice(0))).getChannelData(0); ac.close && ac.close();
+      ukur(); const n = Math.max(40, cv.width / (4 * (devicePixelRatio || 1)) | 0), per = Math.max(1, data.length / n | 0);
+      puncak = new Float32Array(n); let m = 1e-6;
+      for (let b = 0; b < n; b++) { let s = 0; for (let i = b * per; i < Math.min(data.length, (b + 1) * per); i += 8) s += Math.abs(data[i]); puncak[b] = s; if (s > m) m = s; }
+      for (let b = 0; b < n; b++) puncak[b] = Math.pow(puncak[b] / m, 0.7);
+    } catch(e) { puncak = null; }
+    gambar();
+  }
+  function gambar(){
+    ctx.clearRect(0, 0, cv.width, cv.height); if (!puncak) return;
+    const n = puncak.length, w = cv.width / n, prog = audio.duration ? audio.currentTime / audio.duration : 0;
+    for (let i = 0; i < n; i++) { const h = Math.max(2, puncak[i] * cv.height * .78); ctx.fillStyle = i / n <= prog ? "#8F7BFF" : "#4A4468";
+      ctx.fillRect(i * w + w * .2, (cv.height - h) / 2, Math.max(1, w * .6), h); }
+    wadah.setAttribute("aria-valuenow", String(Math.round(prog * 100)));
+  }
+  function loop(){ gambar(); $("waktu").textContent = `${fmt(audio.currentTime)} / ${fmt(audio.duration)}`; if (!audio.paused) raf = requestAnimationFrame(loop); }
+  $("tPutar").onclick = () => audio.paused ? audio.play() : audio.pause();
+  audio.onplay = () => { $("ikon").innerHTML = '<path d="M5 4h4v12H5zM11 4h4v12h-4z"/>'; cancelAnimationFrame(raf); loop(); };
+  audio.onpause = audio.onended = () => { $("ikon").innerHTML = '<path d="M6 4l11 6-11 6z"/>'; loop(); };
+  audio.onloadedmetadata = loop;
+  const lompat = f => { if (audio.duration) { audio.currentTime = Math.max(0, Math.min(audio.duration, f * audio.duration)); loop(); } };
+  wadah.onclick = e => { const r = wadah.getBoundingClientRect(); lompat((e.clientX - r.left) / r.width); };
+  wadah.onkeydown = e => { if (!audio.duration) return;
+    if (e.key === "ArrowRight") { lompat((audio.currentTime + 5) / audio.duration); e.preventDefault(); }
+    if (e.key === "ArrowLeft") { lompat((audio.currentTime - 5) / audio.duration); e.preventDefault(); } };
+  addEventListener("resize", () => { ukur(); gambar(); });
+
+  ukur(); gambarEmosi();
+  cekStatus().then(s => { if (!s || !s.butuh_sandi || s.sandi_ok) muatBank(); });
+})();
+</script>
+</body>
+</html>
